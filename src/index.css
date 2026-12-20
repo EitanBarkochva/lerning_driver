@@ -1,0 +1,126 @@
+@import "tailwindcss";
+
+/* ───── ערכת עיצוב: צבעים ופונטים במקום אחד ───── */
+@theme {
+  --font-sans: 'Heebo', system-ui, sans-serif;
+  --font-display: 'Rubik', 'Heebo', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-ink-950: #05070d;
+  --color-ink-900: #0a0e18;
+  --color-ink-800: #111827;
+  --color-ink-700: #1b2333;
+  --color-ink-600: #283246;
+  --color-brand: #22d3ee;
+  --color-brand-strong: #06b6d4;
+  --color-accent: #fbbf24;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    background: var(--color-ink-950);
+    color: #e5e9f0;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer components {
+  /* לוח "זכוכית" — הבסיס של כל כרטיס ו-HUD */
+  .glass {
+    background: linear-gradient(180deg, rgba(20, 27, 42, 0.82), rgba(10, 14, 24, 0.86));
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(12px);
+  }
+  .card {
+    background: linear-gradient(180deg, #121a2a, #0c121e);
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    border-radius: 1.25rem;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.85rem;
+    padding: 0.65rem 1.1rem;
+    font-weight: 700;
+    transition: transform 0.12s, background 0.2s, box-shadow 0.2s, opacity 0.2s;
+  }
+  .btn:active {
+    transform: scale(0.97);
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #22d3ee, #3b82f6);
+    color: #04101a;
+    box-shadow: 0 8px 24px rgba(34, 211, 238, 0.28);
+  }
+  .btn-primary:hover {
+    box-shadow: 0 10px 30px rgba(34, 211, 238, 0.45);
+  }
+  .btn-ghost {
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    color: #dbe4f0;
+  }
+  .btn-ghost:hover {
+    background: rgba(148, 163, 184, 0.16);
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    padding: 0.2rem 0.7rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .scroll-thin::-webkit-scrollbar {
+    width: 6px;
+  }
+  .scroll-thin::-webkit-scrollbar-thumb {
+    background: rgba(34, 211, 238, 0.3);
+    border-radius: 3px;
+  }
+}
+
+/* אנימציות קטנות */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-pop {
+  animation: pop-in 0.25s ease-out both;
+}
+@keyframes blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+.animate-blink {
+  animation: blink 0.66s steps(1) infinite;
+}
