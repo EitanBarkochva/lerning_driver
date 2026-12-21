@@ -17,13 +17,14 @@ import { PracticeScreen } from './ui/screens/PracticeScreen';
 import { ProgressScreen } from './ui/screens/ProgressScreen';
 import { SignsScreen } from './ui/screens/SignsScreen';
 import { TheoryCenterScreen } from './ui/screens/TheoryCenterScreen';
+import { ScenariosScreen } from './ui/screens/ScenariosScreen';
 import { RoadEventsScreen } from './ui/screens/RoadEventsScreen';
 import { StudentReportScreen } from './ui/screens/StudentReportScreen';
 import { StudentsScreen } from './ui/screens/StudentsScreen';
 import { students } from './students/StudentRegistry';
 
 /** כל המסכים באפליקציה */
-export type Screen = 'home' | 'career' | 'theory' | 'drive' | 'practice' | 'exam' | 'progress' | 'signs' | 'signTrainer' | 'history' | 'garage' | 'roadEvents' | 'students' | 'studentReport';
+export type Screen = 'home' | 'career' | 'theory' | 'drive' | 'practice' | 'exam' | 'progress' | 'signs' | 'signTrainer' | 'history' | 'garage' | 'roadEvents' | 'scenarios' | 'students' | 'studentReport';
 
 /** פרמטרים למסכי מרכז הבחינות (איזו בחינה / איזה נושא) */
 interface TheoryParams {
@@ -79,6 +80,8 @@ export function App() {
 
   /** רכב שלא קנית עדיין לא יוצא מהמוסך */
   const myVehicle = career.owns(settings.vehicle) ? settings.vehicle : 'hatchback';
+  /** עיצוב שעוד לא נפתח (דרגה נמוכה מדי) → לבן */
+  const myColor = career.colorUnlocked(settings.color) ? settings.color : 'white';
 
   const startShift = (level: CareerLevel) => {
     const st = career.state;
@@ -89,6 +92,7 @@ export function App() {
       weather: level.weather,
       traffic: level.traffic,
       vehicle: myVehicle,
+      color: myColor,
       session: {
         kind: 'career',
         levelId: level.id,
@@ -114,6 +118,7 @@ export function App() {
       weather: 'day',
       traffic: 'normal',
       vehicle: myVehicle,
+      color: myColor,
       session: { kind: 'test', moneyBefore: career.state.money, examLength: career.state.examLength },
     });
     setScreen('drive');
@@ -122,7 +127,7 @@ export function App() {
   const startFree = () => {
     // מסלול שעוד לא נפתח בקריירה → העיר
     const route = career.isRouteOpen(settings.route) ? settings.route : 'neighborhood';
-    setDrive({ ...settings, route, vehicle: myVehicle, session: { kind: 'free' } });
+    setDrive({ ...settings, route, vehicle: myVehicle, color: myColor, session: { kind: 'free' } });
     setScreen('drive');
   };
 
@@ -171,6 +176,8 @@ export function App() {
         return setScreen('signs');
       case 'roadEvents':
         return setScreen('roadEvents');
+      case 'scenarios':
+        return setScreen('scenarios');
       case 'history':
         return setScreen('history');
       case 'progress':
@@ -214,6 +221,8 @@ export function App() {
       return <ExamHistoryScreen onExit={theoryBack} go={theoryGo} />;
     case 'roadEvents':
       return <RoadEventsScreen onExit={theoryBack} />;
+    case 'scenarios':
+      return <ScenariosScreen onExit={theoryBack} />;
     case 'progress':
       return <ProgressScreen onExit={theoryBack} onPractice={() => setScreen('practice')} />;
     case 'signs':

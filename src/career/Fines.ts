@@ -49,6 +49,21 @@ export const FINES: Record<ViolationKind, FineInfo> = {
 /** מחיר אחוז אחד של דלק (מכל של 50 ליטר, ~7 ש"ח לליטר) */
 export const FUEL_PRICE_PER_PERCENT = 3.5;
 
+/**
+ * עקרון התגמול: נהיגה בטוחה וחוקית — לא מהירות.
+ *
+ *   טעות קלה      → משוב (אזהרה) ותרגול חוזר. רק אם אותה טעות חוזרת יותר מ-WARNINGS_BEFORE_FINE פעמים במשמרת — קנס.
+ *   עבירה חמורה   → קנס, והמשימה נכשלת (בלי שכר וניסיון).
+ *   אירוע מסוכן   → עצירה בטוחה: המשחק עוצר, מסביר מה קרה, ומחזיר את הרכב לנקודה בטוחה כדי לנסות שוב.
+ */
+export const WARNINGS_BEFORE_FINE = 2;
+
+/** "הוצאות" שאינן קנס (דלק, גרר) — תמיד נגבות */
+export const ALWAYS_CHARGED: ViolationKind[] = ['fuel'];
+
+/** אירועים מסוכנים: מפעילים עצירה ושחזור בטוח */
+export const DANGEROUS: ViolationKind[] = ['collision', 'pedestrian', 'wrongWay', 'redLight', 'noEntry', 'unsafePass'];
+
 export function starsFor(kinds: ViolationKind[]): 1 | 2 | 3 {
   if (kinds.length === 0) return 3;
   return kinds.some((k) => FINES[k].serious) ? 1 : 2;

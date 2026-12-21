@@ -1,5 +1,6 @@
 import { FUEL_PRICE_PER_PERCENT } from '../../career/Fines';
-import type { DriveSession, DriverInput, GameSnapshot, ShiftReport } from '../../types';
+import { RuleEngine } from '../../scenarios/RuleEngine';
+import type { DriveSession, DriverInput, GameSnapshot, ReplayFrame, ShiftReport, ViolationKind } from '../../types';
 import { Collision } from '../core/Collision';
 import { MissionManager } from '../missions/MissionManager';
 import { CityNavigator, DIR_VEC, rightOf, turnDir } from '../missions/CityNavigator';
@@ -305,6 +306,7 @@ export class DrivingMode implements GameMode {
   update(dt: number): void {
     this.clock += dt;
     const p = this.ctx.car.physics;
+    this.recordTrail(p);
     const { length, width } = this.ctx.car.spec;
     this.updateSirens(dt);
     this.net.blockers = [...this.props.cars(), ...(this.bay?.parked ?? [])];
@@ -325,6 +327,90 @@ export class DrivingMode implements GameMode {
     }
     this.prev = { x: p.x, z: p.z };
     this.prevStreet = this.net.current;
+  }
+
+  // ───────── עצירה ושחזור בטוח ─────────
+
+  /** "שביל" של הרכב: מיקום כל רבע שנייה, 12 השניות האחרונות */
+  private trail: ReplayFrame[] = [];
+  private safetyUntil = 0;
+  private safetyEvent: { x: number; z: number; t: number } | null = null;
+
+  private recordTrail(p: { x: number; z: number; yaw: number; speed: number }): void {
+    const last = this.trail[this.trail.length - 1];
+    if (last && this.clock - last.t < 0.25) return;
+    this.trail.push({ x: p.x, z: p.z, yaw: p.yaw, t: this.clock, kmh: Math.round(Math.abs(p.speed) * 3.6), actors: this.nearbyActors(p.x, p.z, 45) });
+    while (this.trail.length && this.clock - this.trail[0].t > 12) this.trail.shift();
+  }
+
+  /** מי נמצא ליד הרכב (לשחזור): מכוניות והולכי רגל, בקואורדינטות עולם */
+  private nearbyActors(x: number, z: number, r: number): ReplayFrame['actors'] {
+    const out: ReplayFrame['actors'] = [];
+    const near = (ax: number, az: number) => Math.abs(ax - x) < r && Math.abs(az - z) < r;
+    for (const cs of this.net.allCars()) {
+      const w = this.net.carWorld(cs);
+      if (near(w.x, w.z)) out.push({ x: w.x, z: w.z, kind: 'car' });
+    }
+    for (const hc of [...this.hazards.cars(), ...(this.bay?.parked ?? [])]) if (near(hc.x, hc.z)) out.push({ x: hc.x, z: hc.z, kind: 'car' });
+    for (const ix of this.net.junctions.values()) {
+      if (Math.abs(ix.x - x) > r + 30 || Math.abs(ix.z - z) > r + 30) continue;
+      for (const ped of ix.pedestrians) {
+        const w = ped.worldPosition();
+        if (near(w.x, w.z)) out.push({ x: w.x, z: w.z, kind: 'pedestrian' });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * אירוע מסוכן (התנגשות, פגיעה בהולך רגל, נסיעה נגד הכיוון, אדום...): עוצרים הכול,
+   * מסבירים את חובת הנהג (מהתסריט, אם יש) ומראים שחזור קצר של 8 השניות האחרונות.
+   */
+  private safetyStop(f: { kind: ViolationKind; textHe: string; whyHe: string }): void {
+    if (this.clock < this.safetyUntil) return;
+    this.safetyUntil = this.clock + 4;
+    const p = this.ctx.car.physics;
+    this.recordTrail(p);
+    const def = this.missions.currentScenario;
+    const frames = this.trail.filter((s) => s.t >= this.clock - 8).map((s) => ({ ...s, actors: [...s.actors] }));
+    p.speed = 0;
+    this.safetyEvent = { x: p.x, z: p.z, t: this.clock };
+    this.ctx.events.emit('safetyStop', {
+      textHe: f.textHe,
+      // ההסבר: של התסריט אם הוא מגדיר את העבירה, אחרת ההסבר הכללי
+      whyHe: def ? RuleEngine.explain(def, f.kind) : f.whyHe,
+      replay: frames.length >= 2 ? { frames, at: { x: p.x, z: p.z }, lookHe: def?.decisions.some((d) => d.breaksOn.includes(f.kind)) ? def.feedback.replayHe : undefined } : undefined,
+      scenarioHe: def ? `תסריט ${def.id} · ${def.nameHe}` : undefined,
+    });
+  }
+
+  /** מחזיר את הרכב לנקודה בטוחה לפני האירוע (עומד), כדי לנסות שוב את אותו קטע */
+  rewindToSafety(): void {
+    const ev = this.safetyEvent;
+    if (!ev) return;
+    // הנקודה האחרונה שהייתה לפחות 4 שניות לפני האירוע, ולפחות 15 מ' ממנו
+    let pick = this.trail[0];
+    for (const s of this.trail) {
+      if (s.t > ev.t - 4) break;
+      if (Math.hypot(s.x - ev.x, s.z - ev.z) >= 15 || s.t <= ev.t - 7) pick = s;
+    }
+    if (!pick) return;
+    this.ctx.car.place(pick.x, pick.z, pick.yaw, this.surfaceAt);
+    this.trail = this.trail.filter((s) => s.t <= pick.t);
+    this.prev = { x: pick.x, z: pick.z };
+    this.prevStreet = null;
+    this.laneIndex = null;
+    this.transit = null;
+    this.stopLineLane = null;
+    this.stopWatch = null;
+    this.pendingEntry = null;
+    this.wrongWayTime = 0;
+    this.crossJudge = null;
+    this.pass = null;
+    this.busyJudge = null;
+    this.yieldJudge = null;
+    this.safetyEvent = null;
+    this.safetyUntil = this.clock + 3;
   }
 
   /** בלוק אקראי רחוק מהשכונה (6–12 בלוקים בכל ציר) */
@@ -1702,6 +1788,9 @@ export class DrivingMode implements GameMode {
   private checkLedger(): void {
     if (!this.ledger || this.testResult) return;
     for (const f of this.ledger.update()) {
+      // אירוע מסוכן → עצירה ושחזור בטוח (בטסט: הבוחן עוצר את הטסט בעצמו)
+      // מי מחליט? רק מנוע החוקים: הבסיס (עבירות מסוכנות) + החמרה של התסריט, אם יש
+      if (this.session.kind !== 'test' && RuleEngine.responseFor(this.missions.currentScenario, f.kind) === 'safetyStop') this.safetyStop(f);
       this.examiner?.violation(f);
       this.exam?.violation(f.kind, f.textHe);
       if (this.session.kind === 'test') {

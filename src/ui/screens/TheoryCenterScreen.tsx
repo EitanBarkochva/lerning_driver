@@ -1,4 +1,4 @@
-import { BookOpen, ChartLine, ClipboardCheck, FileText, History, Milestone, Shapes, TriangleAlert, Users } from 'lucide-react';
+import { BookOpen, ChartLine, Clapperboard, ClipboardCheck, FileText, History, Milestone, Shapes, TriangleAlert, Users } from 'lucide-react';
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { career } from '../../career/Career';
 import { ISRAELI_ROAD_SIGNS } from '../../data/roadSigns';
@@ -107,6 +107,7 @@ export function TheoryCenterScreen({ onBack, go }: { onBack: () => void; go: (g:
             <Tile icon={<Milestone size={22} />} title="תרגול תמרורים" desc="תמרור → מה פירושו. תמרורים שטעית בהם חוזרים יותר." onClick={() => go({ kind: 'signTrainer' })} />
             <Tile icon={<Shapes size={22} />} title="לוח תמרורים" desc="כל התמרורים עם הסברים וטיפים." onClick={() => go({ kind: 'signsBoard' })} />
             <Tile icon={<TriangleAlert size={22} />} title="אירועי דרך" desc="פנצ׳ר, נורת שמן, רכב תקוע, אמבולנס... ומה התגובה הבטוחה." onClick={() => go({ kind: 'roadEvents' })} />
+            <Tile icon={<Clapperboard size={22} />} title="מאגר התסריטים" desc="כל תסריטי הנהיגה, איך שופטים אותם, ויועץ תרגול אישי." onClick={() => go({ kind: 'scenarios' })} />
           </div>
         </div>
         <div>

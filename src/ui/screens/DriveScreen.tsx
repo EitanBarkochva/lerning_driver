@@ -2,7 +2,7 @@ import { Camera, LogOut, Map as MapIcon, Pause, Play, RotateCcw, Siren, Triangle
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { VoiceInstructor } from '../../audio/VoiceInstructor';
 import { ROUTES } from '../../game/world/RoadPath';
-import type { GameSettings, ShiftReport } from '../../types';
+import type { GameSettings, SafetyReplay, ShiftReport } from '../../types';
 import { useGame } from '../hooks/useGame';
 import { AlertBanner, FuelGauge, Radar, RoundaboutBadge, SlopeBadge, SpeedLimitSign, StationBadge, TipBanner, TrafficLightBadge, ViolationsFeed } from '../hud/HudWidgets';
 import { ArenaPanel, ParkingPanel } from '../hud/ModePanels';
@@ -14,6 +14,7 @@ import { EventDebriefCard, EventPanel } from '../hud/EventPanel';
 import { EmergencyPanel } from '../hud/EmergencyPanel';
 import { TestReportCard } from '../hud/TestReportCard';
 import { Speedometer } from '../hud/Speedometer';
+import { SafetyReplayView } from '../hud/SafetyReplay';
 import { TouchControls } from '../hud/TouchControls';
 import { LABELS } from '../labels';
 
@@ -23,6 +24,7 @@ const CAMERA_LABELS: Record<string, string> = { chase: 'מאחורי הרכב', 
 type Overlay =
   | { kind: 'none' }
   | { kind: 'pause' }
+  | { kind: 'safety'; textHe: string; whyHe: string; replay?: SafetyReplay; scenarioHe?: string }
   | { kind: 'result'; passed: boolean; title: string; text: string }
   | { kind: 'report'; report: ShiftReport; final: boolean };
 
@@ -66,7 +68,11 @@ export function DriveScreen({ settings, onExit }: { settings: GameSettings; onEx
     if (!fresh.length) return;
     lastSpoken.current = fresh[fresh.length - 1].id;
     for (const l of fresh) voice.current?.say(l.textHe, l.urgent);
+    // כתוביות: כשאין קול עברי במכשיר או שהקול כבוי — מה שנאמר מוצג כטקסט
+    const v = voice.current;
+    if (!isTest && (!v || !v.supported || !v.hasHebrewVoice || !sound)) setCaption({ text: fresh[fresh.length - 1].textHe, at: Date.now() });
   }, [snap?.voice]);
+  const [caption, setCaption] = useState<{ text: string; at: number } | null>(null);
 
   // ── הבוחן (בטסט): המשפט האחרון בכרטיס ──
   const lastExaminer = useRef(0);
@@ -93,6 +99,12 @@ export function DriveScreen({ settings, onExit }: { settings: GameSettings; onEx
         setTimeout(() => setOverlay({ kind: 'result', passed, title: passed ? 'התרגיל הושלם!' : 'התרגיל נכשל', text: messageHe }), 600);
       }),
       game.events.on('paused', (p) => setOverlay((o) => (p ? (o.kind === 'none' ? { kind: 'pause' } : o) : { kind: 'none' }))),
+      game.events.on('safetyStop', ({ textHe, whyHe, replay, scenarioHe }) => {
+        setTimeout(() => {
+          setOverlay({ kind: 'safety', textHe, whyHe, replay, scenarioHe });
+          game.setPaused(true);
+        }, 700);
+      }),
       game.events.on('cameraChanged', (v) => setCameraToast(CAMERA_LABELS[v] ?? v)),
       game.events.on('missionComplete', ({ titleHe, points, clean, money, xp, notesHe }) => setMissionToast({ title: titleHe, points, clean, money, xp, notesHe })),
       game.events.on('testFinished', () => {
@@ -223,6 +235,14 @@ export function DriveScreen({ settings, onExit }: { settings: GameSettings; onEx
             <TipBanner text={isTest && snap.tip?.startsWith('🧑‍✈️') ? null : snap.tip} />
           </div>
 
+          {caption && now - caption.at < 5000 && caption.text !== snap.tip && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-32 z-10 flex justify-center px-4">
+              <div className="max-w-xl rounded-lg bg-black/70 px-4 py-1.5 text-center text-sm text-white" role="status" aria-live="polite">
+                🔈 {caption.text}
+              </div>
+            </div>
+          )}
+
 
           {/* ── צד ימין (תחילת השורה ב-RTL): מידע על הדרך ── */}
           <div className="absolute right-3 top-24 flex flex-col items-start gap-2 sm:right-4">
@@ -295,11 +315,12 @@ export function DriveScreen({ settings, onExit }: { settings: GameSettings; onEx
                 </div>
                 {!!missionToast.notesHe?.length && (
                   <ul className="mt-2 space-y-0.5 text-right text-xs">
-                    {missionToast.notesHe.map((n, k) => (
+                    {shortNotes(missionToast.notesHe).shown.map((n, k) => (
                       <li key={`${k}-${n}`} className={n.startsWith('✗') ? 'text-rose-200' : 'text-emerald-100/90'}>
                         {n}
                       </li>
                     ))}
+                    {shortNotes(missionToast.notesHe).more > 0 && <li className="text-emerald-100/60">ועוד {shortNotes(missionToast.notesHe).more} — בדוח המשמרת</li>}
                   </ul>
                 )}
               </div>
@@ -348,6 +369,23 @@ export function DriveScreen({ settings, onExit }: { settings: GameSettings; onEx
             </div>
           )}
 
+
+          {overlay.kind === 'safety' && (
+            <div className="card max-h-[92vh] w-full max-w-md animate-pop overflow-y-auto p-6 text-center">
+              <div className="mb-2 text-5xl">🛑</div>
+              <h2 className="font-display text-2xl font-bold text-rose-300">עצירת בטיחות</h2>
+              {overlay.scenarioHe && <div className="mt-1 text-xs text-slate-400">{overlay.scenarioHe}</div>}
+              <p className="mt-2 font-semibold text-slate-100">{overlay.textHe}</p>
+              <WhyLine text={overlay.whyHe} />
+              {overlay.replay && <SafetyReplayView replay={overlay.replay} />}
+              <p className="mt-3 text-xs text-slate-400">חוזרים כמה שניות אחורה ומנסים שוב.</p>
+              <div className="mt-5 grid gap-2">
+                <button className="btn btn-primary" onClick={() => game?.safeRewind()}>
+                  <RotateCcw size={18} /> חזור לנקודה בטוחה ונסה שוב
+                </button>
+              </div>
+            </div>
+          )}
 
           {overlay.kind === 'report' && overlay.report.test?.evaluation && (
             <TestReportCard ev={overlay.report.test.evaluation} fines={overlay.report.fines} onDone={() => onExit(overlay.report)} />
@@ -398,6 +436,32 @@ function StreetChip({ name, oneWay }: { name: string; oneWay: boolean }) {
     <div className="flex items-center gap-1.5 rounded-lg border-2 border-white/90 bg-blue-900/90 px-2.5 py-1 text-sm font-bold text-white shadow-lg">
       <span>רח׳ {name}</span>
       {oneWay && <span className="rounded bg-blue-600 px-1.5 text-[11px] font-semibold">⬆ חד-סטרי</span>}
+    </div>
+  );
+}
+
+/**
+ * בכרטיס הקצר בסוף משימה: עד 3 שורות — קודם מה לא היה טוב, אחר כך המשוב האישי, ואז מה שהיה טוב.
+ * הרשימה המלאה נמצאת בדוח המשמרת. (המשחק צריך להיות מהנה גם בלי לקרוא הסברים ארוכים)
+ */
+function shortNotes(notes: string[]): { shown: string[]; more: number } {
+  const rank = (n: string) => (n.startsWith('✗') ? 0 : n.startsWith('⚠') ? 1 : n.startsWith('💬') ? 2 : n.startsWith('↻') ? 3 : n.startsWith('📘') ? 5 : 4);
+  const sorted = [...notes].sort((a, b) => rank(a) - rank(b));
+  return { shown: sorted.slice(0, 3), more: Math.max(0, notes.length - 3) };
+}
+
+/** הסבר: משפט ראשון מוצג, השאר בלחיצה */
+function WhyLine({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const first = text.match(/^[^.!?]+[.!?]?/)?.[0] ?? text;
+  const rest = text.slice(first.length).trim();
+  return (
+    <div className="mt-3 flex gap-2 rounded-lg bg-cyan-500/5 px-3 py-2 text-right text-sm text-slate-200">
+      <span className="shrink-0">💡</span>
+      <span>
+        {first}
+        {rest && (open ? <> {rest}</> : <button className="ms-1 text-xs text-cyan-300 underline" onClick={() => setOpen(true)}>למה?</button>)}
+      </span>
     </div>
   );
 }

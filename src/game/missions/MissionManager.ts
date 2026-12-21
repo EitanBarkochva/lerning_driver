@@ -1,5 +1,10 @@
 import { XP_FOR_STARS } from '../../career/Career';
 import { starsFor } from '../../career/Fines';
+import { RuleEngine, type Verdict } from '../../scenarios/RuleEngine';
+import { ScenarioAdvisor } from '../../scenarios/ScenarioAdvisor';
+import { ScenarioProgress } from '../../scenarios/ScenarioProgress';
+import { ScenarioRegistry } from '../../scenarios/ScenarioRegistry';
+import type { ScenarioDef } from '../../scenarios/ScenarioSchema';
 import type { DriveSession, JobKind, MissionInfo, NavInstruction, NavMapData } from '../../types';
 import type { ModeContext } from '../modes/GameMode';
 import { GasStation } from '../world/GasStation';
@@ -319,6 +324,29 @@ export class MissionManager {
     // בטסט הבוחן מדבר בעצמו (DrivingExaminer) — בלי "משימה"
     if (this.session.kind !== 'test') this.showTip(`${who}: ${this.urgent ? '⏱️ דחוף! ' : ''}${this.titleOf(m)}`, 5);
     if (this.session.kind !== 'test') this.speak(m.kind === 'place' && m.script ? m.script.orderHe : `${who}: ${this.titleOf(m)}`);
+    // ניסיון חוזר בתסריט: רמז קצר אחד — מה הייתה הבעיה בפעם הקודמת
+    const hint = this.retryHint();
+    if (hint) this.showTip(`💡 ${hint}`, 7);
+  }
+
+  /** רמז לניסיון חוזר: ההחלטה שלא התקבלה בפעם הקודמת (מהמאגר) */
+  private retryHint(): string | null {
+    const def = this.currentScenario;
+    if (!def) return null;
+    const last = ScenarioProgress.of(def.id).at(-1);
+    if (!last || last.outcome === 'success') return null;
+    const d = def.decisions.find((x) => x.breaksOn.some((k) => last.kinds.includes(k)));
+    return d ? `בפעם הקודמת: ${d.badHe}. הפעם — ${d.textHe}` : null;
+  }
+
+  /** כמה ניסיונות רצופים בלי הצלחה בתסריט (לפני הנוכחי) */
+  private failedRun(id: string): number {
+    let n = 0;
+    for (const a of [...ScenarioProgress.of(id)].reverse()) {
+      if (a.outcome === 'success') break;
+      n++;
+    }
+    return n;
   }
 
   /**
@@ -382,7 +410,7 @@ export class MissionManager {
   /** שלב 3: עבודות הסעה מתוסרטות (3.1–3.3) */
   private shuttleJob(x: number, z: number): Mission | null {
     const start = this.currentStart();
-    if (!this.shuttle || !start || this.scenarioIndex >= ShuttleScenarios.COUNT) return null;
+    if (!this.shuttle || !start || this.activeIndex(3, ShuttleScenarios.COUNT) >= ShuttleScenarios.COUNT) return null;
     const job = this.shuttle.job(this.scenarioIndex, start, x, z);
     if (!job) return null;
     const at = this.nav!.targetPoint(job.target, 0), dropAt = this.nav!.targetPoint(job.dropoff, 0);
@@ -399,7 +427,7 @@ export class MissionManager {
     const start = this.currentStart();
     if (!this.emergency || !start) return null;
     const job = this.emergency.job(this.scenarioIndex, start, x, z);
-    if (!job) return null;
+    if (!job || !this.scriptActive(job.id)) return null;
     const at = this.nav!.targetPoint(job.target, 0);
     if (job.dropoff) {
       const back = this.nav!.targetPoint(job.dropoff, 0);
@@ -421,6 +449,30 @@ export class MissionManager {
     return m.job.leg === 'pickup' ? 'call' : 'return';
   }
 
+  /**
+   * מנוע התסריטים מפעיל רק תסריטים שעברו את הבודק ואומתו.
+   * תסריט שלא אומת — מדלגים עליו (העבודה תהיה עבודה רגילה).
+   */
+  private activeIndex(stage: number, count: number): number {
+    while (this.scenarioIndex < count && !this.scriptActive(`${stage}.${this.scenarioIndex + 1}`)) this.scenarioIndex++;
+    return this.scenarioIndex;
+  }
+
+  private scriptActive(order: string): boolean {
+    const def = ScenarioRegistry.byOrder(order);
+    return !!def && ScenarioRegistry.isActive(def.id);
+  }
+
+  /** ההגדרה (מהמאגר) של התסריט שרץ עכשיו — גם אחרי ההגעה */
+  get currentScenario(): ScenarioDef | null {
+    const m = this.mission;
+    return m?.kind === 'place' && m.script ? (ScenarioRegistry.byOrder(m.script.id) ?? null) : null;
+  }
+
+  /** פסק הדין של מנוע החוקים על התסריט האחרון שהסתיים */
+  lastVerdict: { def: ScenarioDef; verdict: Verdict } | null = null;
+  private advisor = new ScenarioAdvisor();
+
   /** העבודה המתוסרטת הנוכחית (מזהה לשיפוט — מתחלף בכל עבודה) */
   get currentScript(): object | null {
     const m = this.mission;
@@ -437,8 +489,8 @@ export class MissionManager {
     const start = this.currentStart();
     const bound = this.session.kind === 'career' ? this.session.maxBlocks : 3;
     let script: ScriptedJob | CourierJob | null = null;
-    if (this.scenarios && start && this.scenarioIndex < RookieScenarios.COUNT) script = this.scenarios.job(this.scenarioIndex, start, x, z);
-    if (this.courier && start && this.scenarioIndex < CourierScenarios.COUNT) script = this.courier.job(this.scenarioIndex, start, x, z);
+    if (this.scenarios && start && this.activeIndex(1, RookieScenarios.COUNT) < RookieScenarios.COUNT) script = this.scenarios.job(this.scenarioIndex, start, x, z);
+    if (this.courier && start && this.activeIndex(2, CourierScenarios.COUNT) < CourierScenarios.COUNT) script = this.courier.job(this.scenarioIndex, start, x, z);
     const target = script?.target ?? RookieScenarios.randomTarget(this.net.plan, bound, { i: Math.round(x / BLOCK), j: Math.round(z / BLOCK) });
     const at = this.nav!.targetPoint(target, 0);
     const meters = (start && this.nav!.plan(start, target, x, z)?.total) || Math.abs(at.x - x) + Math.abs(at.z - z);
@@ -874,13 +926,21 @@ export class MissionManager {
   /** בקריירה: שכר + תשר, דירוג כוכבים לפי העבירות שהיו בדרך */
   private completeJob(m: Mission): void {
     const ledger = this.ledger!;
-    const pay = this.payOf(m);
-    const stars = starsFor(ledger.kindsSince(this.fineIndexAtStart));
+    const kinds = ledger.kindsSince(this.fineIndexAtStart);
+    // תסריט: השיפוט נעשה רק במנוע החוקים הדטרמיניסטי, לפי ההגדרה במאגר
+    const def = m.kind === 'place' && m.script ? (ScenarioRegistry.byOrder(m.script.id) ?? null) : null;
+    const verdict = def ? RuleEngine.judge(def, kinds, this.flags) : null;
+    const stars = verdict ? verdict.stars : starsFor(kinds);
+    // עבירה חמורה בדרך = המשימה נכשלה: בלי שכר, תשר, בונוס וניסיון
+    const failed = stars === 1;
+    const basePay = this.payOf(m);
+    const pay = failed ? 0 : basePay;
     const passenger = m.kind === 'place' && m.job.kind === 'passenger';
-    const tip = passenger ? Math.max(0, round5(pay * 0.3 - this.jolts * 6)) : 0;
+    const tip = passenger && !failed ? Math.max(0, round5(pay * 0.3 - this.jolts * 6)) : 0;
     const u = this.urgent;
     const onTime = !!u && this.clock <= u.deadline;
-    const bonus = onTime ? u!.bonus : 0;
+    // בונוס דחוף רק על נסיעה נקייה: מגיעים בזמן *וגם* בלי אף עבירה. מהירות לבד לא מתוגמלת
+    const bonus = onTime && stars === 3 ? u!.bonus : 0;
     this.urgent = null;
     this.completed++;
     this.arrivedAt = this.clock;
@@ -892,9 +952,16 @@ export class MissionManager {
     // משוב קצר: מה היה טוב (✓) ומה לא (✗)
     const fines = ledger.finesSince(this.fineIndexAtStart);
     const script = m.kind === 'place' ? m.script : undefined;
-    if (script?.trap && this.trapPhase === 'legal' && !fines.some((f) => f.kind === 'noEntry')) this.note('לא נכנסת לרחוב חד-סטרי נגד הכיוון ומצאת דרך חוקית', true, true);
-    if (script?.id === '2.3' && this.hazards?.closure?.known && !fines.some((f) => f.kind === 'speeding' || f.kind === 'collision')) {
-      this.note('נסעת במעקף לפי הניווט והתמרורים, ושמרת על 20 באזור העבודות', true, true);
+    // ההחלטות הנדרשות בתסריט (✓ / ✗) — מתוך פסק הדין של מנוע החוקים
+    if (verdict) {
+      for (const d of verdict.decisions) {
+        // 1.2 / 2.3: "מצאת דרך" נספר רק אם באמת הייתה המלכודת / החסימה
+        if (d.met && d.id === 'noEntry' && this.trapPhase !== 'legal') continue;
+        if (d.met && d.id === 'detour' && !this.hazards?.closure?.known) continue;
+        if (d.id === 'resist') continue; // 3.3 — למטה, עם תגובת הנוסע
+        if (d.untested) continue; // 6.2 בלי אמבולנס — שורה נפרדת למטה
+        this.note(d.lineHe.replace(/^[✓✗] /, ''), d.met, true);
+      }
     }
     // 3.3: האם נכנעת ללחץ של הנוסע הממהר?
     let rushLine: string | null = null;
@@ -909,6 +976,10 @@ export class MissionManager {
         rushLine = onTime ? `${who}: הגענו בזמן, ובלי לחץ מיותר. תודה!` : `${who}: איחרתי קצת, אבל הגענו בשלום. צדקת שלא מיהרת. תודה.`;
       }
     }
+    // אחרי שני ניסיונות עם טעויות קלות בלבד — ממשיכים הלאה (בלי תסכול), והתסריט חוזר בתרגול.
+    // אחרי עבירה חמורה לא מדלגים: בטיחות לפני התקדמות
+    const moveOn = !!def && stars === 2 && this.failedRun(def.id) >= 1;
+    if (moveOn) this.note('ממשיכים לתסריט הבא — נחזור לזה בתרגול החוזר', true, true);
     // אותה עבירה כמה פעמים → שורה אחת עם "×n"
     const grouped = new Map<string, { amount: number; n: number }>();
     for (const f of fines) {
@@ -916,24 +987,45 @@ export class MissionManager {
       if (g) g.n++;
       else grouped.set(f.textHe, { amount: f.amount, n: 1 });
     }
-    const fineLines = [...grouped].map(([text, g]) => `✗ ${text} (₪${g.amount}${g.n > 1 ? ` ×${g.n}` : ''})`);
-    const notesHe = [...fineLines, ...this.jobNotes].slice(0, script?.id.startsWith('6.') ? 8 : 6);
-    const xp = pay > 0 ? XP_FOR_STARS[stars] : 0;
+    const fineLines = [...grouped].map(([text, g]) => (g.amount === 0 ? `⚠ ${text} (אזהרה, בלי קנס)${g.n > 1 ? ` ×${g.n}` : ''}` : `✗ ${text} (₪${g.amount}${g.n > 1 ? ` ×${g.n}` : ''})`));
+    if (failed) fineLines.unshift('✗ עבירה חמורה — המשימה נכשלה: אין שכר ואין ניסיון');
+    else if (stars === 2 && !moveOn) fineLines.push(script ? '↻ טעות קלה: נתרגל את המצב הזה שוב בנסיעה הבאה' : '↻ טעות קלה: שים לב לזה בנסיעה הבאה');
+    if (u && onTime && stars < 3) fineLines.push('⏱️ הגעת בזמן, אבל בונוס דחוף ניתן רק על נסיעה בלי עבירות');
+    // משוב אישי (ניסוח בלבד — ההחלטה כבר התקבלה במנוע החוקים) + שאלת תיאוריה קשורה
+    const extra: string[] = [];
+    if (def && verdict) {
+      const fb = this.advisor.personalFeedback(def, verdict, ScenarioProgress.all());
+      if (verdict.outcome !== 'success') {
+        extra.push(`💬 ${fb.headlineHe}`);
+        if (fb.theory) extra.push(`📘 לתרגול בתיאוריה: ${fb.theory.questionHe}`);
+      }
+    }
+    const notesHe = [...fineLines, ...this.jobNotes].slice(0, script?.id.startsWith('6.') ? 8 : 6).concat(extra);
+    const xp = !failed && basePay > 0 ? (def ? (stars === 3 ? def.rewards.xp.clean : def.rewards.xp.practice) : XP_FOR_STARS[stars]) : 0;
     // 6.2 נספר רק אם האמבולנס באמת הגיע
-    const missed = script?.id === '6.2' && !this.flags.has('ambulance');
+    const missed = !!verdict?.incomplete || (script?.id === '6.2' && !this.flags.has('ambulance'));
     if (missed) this.note('האמבולנס לא הגיע הפעם — בנסיעה הבאה ננסה שוב', false, true);
-    if (script && stars >= 2 && !missed) this.scenarioIndex++;
-    if (pay > 0) {
+    // תרגול חוזר: מתקדמים לתסריט הבא רק אחרי נסיעה נקייה
+    if (script && (stars === 3 || moveOn) && !missed) this.scenarioIndex++;
+    if (def && verdict && !missed) {
+      ScenarioProgress.record({ id: def.id, outcome: verdict.outcome, kinds: [...new Set(kinds)] });
+      this.lastVerdict = { def, verdict };
+    }
+    if (failed && basePay > 0) {
+      ledger.addJob({ titleHe: script ? `${where} (תסריט ${script.id})` : where, pay: 0, tip: 0, stars, failed: true, xp: 0, notesHe });
+      this.showTip(`${where} — אבל המשימה נכשלה בגלל עבירה חמורה. אין שכר ואין ניסיון. ננסה שוב.`, 6);
+      this.speak(`המשימה נכשלה. ${(fines.find((f) => f.serious)?.textHe ?? 'הייתה עבירה חמורה בדרך').replace(/[.!]+$/, '')}. בטיחות קודמת לכל דבר. ננסה שוב.`);
+    } else if (pay > 0) {
       ledger.addJob({ titleHe: script ? `${where} (תסריט ${script.id})` : where, pay, tip, stars, bonus: bonus || undefined, xp, notesHe });
-      const note = stars === 3 ? 'בלי עבירות ⭐⭐⭐' : stars === 2 ? 'עם עבירות קלות ⭐⭐' : 'עבירה חמורה בדרך — לא נספר לשלב ⭐';
-      const late = u && !onTime ? ' · איחרת, אין בונוס' : '';
+      const note = stars === 3 ? 'בלי עבירות ⭐⭐⭐' : 'עם טעויות קלות ⭐⭐ — נתרגל שוב';
+      const late = u && !onTime ? ' · איחרת, אין בונוס' : u && stars < 3 ? ' · בונוס דחוף רק בלי עבירות' : '';
       this.showTip(`${where}! +₪${pay}${tip ? ` ותשר ₪${tip}` : ''}${bonus ? ` ובונוס דחוף ₪${bonus}` : ''}${late} · +${xp} ניסיון · ${note}`, 5);
       const firstBad = fines[0];
       if (rushLine) this.speak(rushLine);
       this.speak(
         stars === 3
           ? `כל הכבוד, ${where}. נהיגה בטוחה, בלי עבירות. קיבלת ${pay} שקלים ו-${xp} נקודות ניסיון.`
-          : `${where}. אבל: ${(firstBad?.textHe ?? 'הייתה עבירה בדרך').replace(/[.!]+$/, '')}.${stars === 1 && script ? ' ננסה את המשלוח הזה שוב.' : ''}`,
+          : `${where}. אבל: ${(firstBad?.textHe ?? 'הייתה עבירה בדרך').replace(/[.!]+$/, '')}.${script ? ' נתרגל את המצב הזה שוב.' : ' שים לב לזה בפעם הבאה.'}`,
       );
     } else {
       this.showTip(`${where}! המשך לעבודה הבאה`, 4);

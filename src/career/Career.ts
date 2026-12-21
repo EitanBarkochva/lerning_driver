@@ -1,5 +1,6 @@
 import { STORAGE_KEYS, Storage } from '../game/core/Storage';
-import type { JobKind, RouteKind, ShiftReport, TestEvaluation, TrafficDensity, VehicleId, WeatherKind } from '../types';
+import { CAR_COLORS } from '../game/vehicles/VehicleSpecs';
+import type { CarColorId, JobKind, RouteKind, ShiftReport, TestEvaluation, TrafficDensity, VehicleId, WeatherKind } from '../types';
 
 /**
  * Career — הקריירה של הנהג: כסף, שלבים, רכבים שנקנו, תיאוריה ורישיון.
@@ -236,6 +237,11 @@ export class Career {
     return { index, titleHe: RANKS[index].titleHe, from: RANKS[index].xp, next: next ? { xp: next.xp, titleHe: next.titleHe } : null };
   }
 
+  /** צבע (עיצוב) פתוח? חלק מהצבעים נפתחים רק בדרגת נהג גבוהה */
+  colorUnlocked(id: CarColorId): boolean {
+    return (CAR_COLORS[id]?.rank ?? 0) <= Career.rankOf(this.state.xp).index;
+  }
+
   // ───────── טסט ─────────
 
   /** מה חסר כדי לגשת לטסט (רשימה ריקה = אפשר) */
@@ -272,7 +278,8 @@ export class Career {
     const title = s.kind === 'career' ? s.levelTitle : s.kind === 'test' ? 'טסט נהיגה' : 'נסיעה';
     const record: ShiftRecord = { at: Date.now(), titleHe: title, net: report.net, jobs: report.jobs.length, fines: report.fines.length };
     this.commit({
-      money: Math.round(this.state.money + report.net),
+      // קנסות לא מכניסים לחוב: אפשר תמיד להמשיך לעבוד (ללמוד מטעויות בלי עונש מתסכל)
+      money: Math.max(0, Math.round(this.state.money + report.net)),
       jobsDone,
       xp: this.state.xp + report.jobs.reduce((sum, j) => sum + (j.xp ?? 0), 0),
       licensed: this.state.licensed || !!report.test?.passed,

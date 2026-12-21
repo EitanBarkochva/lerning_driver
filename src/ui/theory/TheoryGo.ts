@@ -10,6 +10,7 @@ export type TheoryGo =
   | { kind: 'signExam' }
   | { kind: 'signsBoard' }
   | { kind: 'roadEvents' }
+  | { kind: 'scenarios' }
   | { kind: 'history' }
   | { kind: 'progress' }
   | { kind: 'studentReport' }

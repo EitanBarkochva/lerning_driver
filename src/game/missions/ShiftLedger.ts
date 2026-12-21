@@ -1,4 +1,4 @@
-import { FINES } from '../../career/Fines';
+import { ALWAYS_CHARGED, FINES, WARNINGS_BEFORE_FINE } from '../../career/Fines';
 import type { DriveSession, ShiftFine, ShiftJob, ShiftReport, ViolationKind } from '../../types';
 import type { ScoreKeeper } from '../core/ScoreKeeper';
 
@@ -29,7 +29,21 @@ export class ShiftLedger {
     const total = this.score.totalViolations;
     const fresh = this.score.violations.slice(0, total - this.seen).reverse();
     this.seen = total;
-    const out = fresh.map((v) => ({ kind: v.kind, textHe: v.textHe, ...FINES[v.kind] }));
+    const out: ShiftFine[] = [];
+    for (const v of fresh) {
+      const info = FINES[v.kind];
+      const f: ShiftFine = { kind: v.kind, textHe: v.textHe, ...info };
+      // טעות קלה: קודם משוב ותרגול; קנס רק כשהיא חוזרת שוב ושוב
+      if (this.session.kind === 'career' && !info.serious && !ALWAYS_CHARGED.includes(v.kind)) {
+        const before = this.fines.filter((x) => x.kind === v.kind).length + out.filter((x) => x.kind === v.kind).length;
+        if (before < WARNINGS_BEFORE_FINE) {
+          f.amount = 0;
+          f.warning = true;
+        }
+      }
+      v.fine = f.amount;
+      out.push(f);
+    }
     this.fines.push(...out);
     return out;
   }
@@ -65,9 +79,9 @@ export class ShiftLedger {
     return Math.round(this.income - this.fines.reduce((s, f) => s + f.amount, 0) - this.fuelCost);
   }
 
-  /** עבודות שנספרות לשלב: 2 כוכבים ומעלה */
+  /** עבודות שנספרות לשלב: 2 כוכבים ומעלה (עבודה שנכשלה לא נספרת) */
   get countedJobs(): number {
-    return this.jobs.filter((j) => j.stars >= 2).length;
+    return this.jobs.filter((j) => j.stars >= 2 && !j.failed).length;
   }
 
   report(distanceKm: number, test?: ShiftReport['test']): ShiftReport {

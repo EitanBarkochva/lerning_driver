@@ -123,7 +123,7 @@ export function ViolationsFeed({ violations, money }: { violations: Violation[];
         <div key={v.id} className="glass animate-pop flex items-center gap-2 rounded-xl border-rose-500/30 px-3 py-2 text-sm" style={{ opacity: 1 - i * 0.2 }}>
           <AlertTriangle size={16} className="shrink-0 text-rose-400" />
           <span className="flex-1 leading-tight">{v.textHe}</span>
-          <span className="num text-xs font-bold text-rose-300">{money === 'fine' ? `−₪${FINES[v.kind].amount}` : money === 'test' ? (FINES[v.kind].serious ? 'פסילה' : 'טעות') : `-${v.penalty}`}</span>
+          <span className="num text-xs font-bold text-rose-300">{money === 'fine' ? (v.fine === 0 ? 'אזהרה' : `−₪${v.fine ?? FINES[v.kind].amount}`) : money === 'test' ? (FINES[v.kind].serious ? 'פסילה' : 'טעות') : `-${v.penalty}`}</span>
         </div>
       ))}
     </div>

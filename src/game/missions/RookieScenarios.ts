@@ -1,5 +1,6 @@
 import { CityPlan, type PlanDir } from '../world/CityPlan';
 import { CityNavigator, DIR_VEC, type Dir, type NavRoute, type NavStart, type NavStep, type NavTarget } from './CityNavigator';
+import { scenarioText } from '../../scenarios/ScenarioText';
 
 /**
  * RookieScenarios — שלב 1: "שליח פיצה מתחיל".
@@ -118,8 +119,8 @@ export class RookieScenarios {
       id: '1.1',
       address: a.text,
       target,
-      orderHe: `הזמנה חדשה: פיצה משפחתית לרחוב ${a.text}. סע לפי הניווט.`,
-      detailHe: 'שים לב לתמרורים בדרך. עצור במלבן המסומן מימין.',
+      orderHe: scenarioText('1.1', 'orderHe', { address: a.text }),
+      detailHe: scenarioText('1.1', 'detailHe'),
     };
   }
 
@@ -154,8 +155,8 @@ export class RookieScenarios {
           id: '1.2',
           address: a.text,
           target: legal,
-          orderHe: `הזמנה לרחוב ${a.text}. הלקוח אמר: "פשוט תפנה ${turnHe} לרחוב ${street}".`,
-          detailHe: `הלקוח אמר לפנות ${turnHe} לרחוב ${street}. שים לב לתמרורים בכניסה לרחוב.`,
+          orderHe: scenarioText('1.2', 'orderHe', { address: a.text, turn: turnHe, street }),
+          detailHe: scenarioText('1.2', 'detailHe', { turn: turnHe, street }),
           trap: { i: last.i, j: last.j, naive, street, turn: last.turn },
         },
       };
@@ -190,8 +191,8 @@ export class RookieScenarios {
           id: '1.3',
           address: a.text,
           target: t,
-          orderHe: `הזמנה לרחוב ${a.text}. בדרך תעבור בין רחובות חד-סטריים ודו-סטריים — שים לב איפה אתה עומד לפני כל פנייה.`,
-          detailHe: 'חד-סטרי: ימינה מהצד הימני, שמאלה מהצד השמאלי. דו-סטרי: תמיד מימין לקו האמצע.',
+          orderHe: scenarioText('1.3', 'orderHe', { address: a.text }),
+          detailHe: scenarioText('1.3', 'detailHe'),
         },
       };
     }

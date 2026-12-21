@@ -1,7 +1,7 @@
 import type { DrivingEventId } from '../events/EventCatalog';
 import type * as THREE from 'three';
 import type { SoundEngine } from '../../audio/SoundEngine';
-import type { DriverInput, GameSettings, GameSnapshot, ShiftReport } from '../../types';
+import type { DriverInput, GameSettings, GameSnapshot, SafetyReplay, ShiftReport } from '../../types';
 import type { Emitter } from '../core/Emitter';
 import type { InputManager } from '../core/InputManager';
 import type { ScoreKeeper } from '../core/ScoreKeeper';
@@ -21,6 +21,8 @@ export type GameEvents = {
   testFinished: { passed: boolean; reasonHe: string };
   /** הבוחן בטסט אומר משהו (מוקרא בקול) */
   examinerSays: { textHe: string };
+  /** אירוע מסוכן: עוצרים, מסבירים ומחזירים את הרכב לנקודה בטוחה */
+  safetyStop: { textHe: string; whyHe: string; replay?: SafetyReplay; scenarioHe?: string };
   /** המשחק עבר להשהיה / חזר */
   paused: boolean;
   cameraChanged: string;
@@ -60,6 +62,8 @@ export interface GameMode {
   report?(): ShiftReport | null;
   /** ממלא את הנתונים הייחודיים למצב ב"תמונת המצב" ל-HUD */
   fillSnapshot(snap: GameSnapshot): void;
+  /** (לא חובה) אחרי עצירת בטיחות: חזרה לנקודה בטוחה לפני האירוע */
+  rewindToSafety?(): void;
   /** התחלה מחדש של התרגיל (בלי לבנות הכול מחדש) */
   restart(): void;
   dispose(): void;

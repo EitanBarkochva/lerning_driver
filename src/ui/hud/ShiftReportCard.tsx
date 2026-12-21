@@ -14,7 +14,11 @@ export function ShiftReportCard({ report, onDone, onContinue }: { report: ShiftR
   const income = report.jobs.reduce((a, j) => a + j.pay + j.tip + (j.bonus ?? 0), 0);
   const xp = report.jobs.reduce((a, j) => a + (j.xp ?? 0), 0);
   // אותו חוק פעמיים — מסבירים פעם אחת
-  const lessons = [...new Map(report.fines.map((f) => [f.kind, f])).values()];
+  const lessons = [...new Map(report.fines.filter((f) => !f.warning).map((f) => [f.kind, f])).values()];
+  // טעויות קלות שקיבלו אזהרה בלבד → "לתרגול חוזר"
+  const practice = test ? [] : [...new Map(report.fines.filter((f) => f.warning).map((f) => [f.kind, f])).values()];
+  const charged = test ? report.fines : report.fines.filter((f) => !f.warning);
+  const failedJobs = report.jobs.filter((j) => j.failed).length;
 
   return (
     <div className="card w-full max-w-2xl animate-pop p-5 sm:p-6">
@@ -46,15 +50,15 @@ export function ShiftReportCard({ report, onDone, onContinue }: { report: ShiftR
       {report.jobs.length > 0 && (
         <Section title={`עבודות · +₪${income}`}>
           {report.jobs.map((j, i) => (
-            <Row key={i} left={<span className="text-emerald-300">+₪{j.pay + j.tip + (j.bonus ?? 0)}</span>}>
-              <span className="text-amber-300">{'⭐'.repeat(j.stars)}</span> {j.titleHe}
+            <Row key={i} left={j.failed ? <span className="text-rose-300">נכשלה</span> : <span className="text-emerald-300">+₪{j.pay + j.tip + (j.bonus ?? 0)}</span>}>
+              {j.failed ? <span className="ml-1 rounded bg-rose-500/20 px-1.5 text-[10px] font-bold text-rose-300">משימה נכשלה</span> : <span className="text-amber-300">{'⭐'.repeat(j.stars)}</span>} {j.titleHe}
               {j.tip > 0 && <span className="text-xs text-slate-400"> (כולל תשר ₪{j.tip})</span>}
               {(j.bonus ?? 0) > 0 && <span className="text-xs text-amber-300"> ⏱️ בונוס דחוף ₪{j.bonus}</span>}
               {(j.xp ?? 0) > 0 && <span className="text-xs text-sky-300"> · +{j.xp} ניסיון</span>}
               {!!j.notesHe?.length && (
                 <ul className="mt-1 space-y-0.5 text-xs">
                   {j.notesHe.map((n, k) => (
-                    <li key={k} className={n.startsWith('✗') ? 'text-rose-300/90' : 'text-emerald-300/90'}>
+                    <li key={k} className={n.startsWith('✗') ? 'text-rose-300/90' : n.startsWith('⚠') || n.startsWith('↻') || n.startsWith('⏱') ? 'text-amber-200/90' : 'text-emerald-300/90'}>
                       {n}
                     </li>
                   ))}
@@ -66,9 +70,9 @@ export function ShiftReportCard({ report, onDone, onContinue }: { report: ShiftR
       )}
 
       {/* הוצאות */}
-      {(report.fines.length > 0 || report.fuelCost > 0) && (
-        <Section title={test ? 'טעויות בטסט' : `הוצאות · −₪${fineTotal + report.fuelCost}`}>
-          {report.fines.map((f, i) => (
+      {(charged.length > 0 || report.fuelCost > 0) && (
+        <Section title={test ? 'טעויות בטסט' : `קנסות והוצאות · −₪${fineTotal + report.fuelCost}`}>
+          {charged.map((f, i) => (
             <Row key={i} left={test ? <span className={f.serious ? 'text-rose-300' : 'text-amber-300'}>{f.serious ? 'פסילה' : 'קלה'}</span> : <span className="text-rose-300">−₪{f.amount}</span>}>
               {f.serious && <span className="ml-1 rounded bg-rose-500/20 px-1.5 text-[10px] font-bold text-rose-300">חמורה</span>}
               {f.textHe}
@@ -82,6 +86,26 @@ export function ShiftReportCard({ report, onDone, onContinue }: { report: ShiftR
         </Section>
       )}
 
+      {/* טעויות קלות: משוב ותרגול חוזר, בלי קנס */}
+      {practice.length > 0 && (
+        <Section title="לתרגול חוזר (אזהרה — בלי קנס)">
+          {practice.map((f) => (
+            <div key={f.kind} className="flex gap-2 rounded-lg bg-amber-500/5 px-3 py-2 text-sm text-slate-200">
+              <span className="shrink-0">↻</span>
+              <span>
+                <b className="text-amber-200">{f.textHe.replace(/[.!]+$/, '')}.</b> {f.whyHe}
+              </span>
+            </div>
+          ))}
+          <p className="px-1 text-xs text-slate-400">טעות קלה מקבלת קודם אזהרה. אם אותה טעות חוזרת שוב ושוב באותה משמרת — היא עולה קנס.</p>
+        </Section>
+      )}
+      {failedJobs > 0 && !test && (
+        <div className="mb-4 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+          {failedJobs === 1 ? 'משימה אחת נכשלה' : `${failedJobs} משימות נכשלו`} בגלל עבירה חמורה — בלי שכר ובלי ניסיון. התגמול במשחק הוא על נהיגה בטוחה וחוקית, לא על מהירות.
+        </div>
+      )}
+
       {/* מה למדנו */}
       {lessons.length > 0 ? (
         <Section title={test ? 'מה למדנו מהטסט' : 'מה למדנו מהמשמרת'}>
@@ -93,7 +117,7 @@ export function ShiftReportCard({ report, onDone, onContinue }: { report: ShiftR
           ))}
         </Section>
       ) : (
-        report.jobs.length > 0 && <div className="mb-4 rounded-xl bg-emerald-500/10 px-4 py-3 text-center text-emerald-200">✨ משמרת בלי אף עבירה — כל הכבוד!</div>
+        report.jobs.length > 0 && practice.length === 0 && <div className="mb-4 rounded-xl bg-emerald-500/10 px-4 py-3 text-center text-emerald-200">✨ משמרת בלי אף עבירה — כל הכבוד!</div>
       )}
 
       {report.jobs.length === 0 && !test && <p className="mb-4 text-center text-sm text-slate-400">לא הושלמו עבודות במשמרת הזו.</p>}

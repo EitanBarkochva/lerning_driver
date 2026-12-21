@@ -181,7 +181,9 @@ export interface ShiftJob {
   tip: number;
   /** 3 = בלי עבירות, 2 = רק עבירות קלות, 1 = עבירה חמורה (לא נספרת לשלב) */
   stars: 1 | 2 | 3;
-  /** בונוס על עבודה דחופה שהגיעה בזמן */
+  /** עבירה חמורה בדרך: המשימה נכשלה — בלי שכר, בלי ניסיון, ולא נספרת לשלב */
+  failed?: boolean;
+  /** בונוס על עבודה דחופה שהגיעה בזמן (רק בנסיעה נקייה) */
   bonus?: number;
   /** נקודות ניסיון שהעבודה נתנה */
   xp?: number;
@@ -196,6 +198,8 @@ export interface ShiftFine {
   serious: boolean;
   /** למה החוק הזה קיים — "מה למדנו" */
   whyHe: string;
+  /** טעות קלה ראשונה/שנייה מאותו סוג: משוב ותרגול, בלי קנס */
+  warning?: boolean;
 }
 
 /** סיכום משמרת / טסט — מה שחוזר מהמשחק לקריירה */
@@ -283,7 +287,7 @@ export interface ShiftInfo {
 }
 
 export type VehicleId = 'hatchback' | 'sedan' | 'sport' | 'suv' | 'pickup' | 'van';
-export type CarColorId = 'white' | 'black' | 'blue' | 'red' | 'silver' | 'green';
+export type CarColorId = 'white' | 'black' | 'blue' | 'red' | 'silver' | 'green' | 'graphite' | 'sand' | 'teal' | 'burgundy' | 'midnight' | 'bronze';
 
 // ───────────────────────── 3. תמונת מצב ל-HUD ─────────────────────────
 
@@ -294,6 +298,8 @@ export interface Violation {
   kind: ViolationKind;
   textHe: string;
   penalty: number;
+  /** בקריירה: כמה עלתה העבירה (0 = אזהרה בלבד, בלי קנס) */
+  fine?: number;
 }
 
 export interface ParkingSensors {
@@ -445,4 +451,23 @@ export interface EmergencyStatus {
   exempt: boolean;
   /** 6.2: האמבולנס — כמה מטרים ממנו, ואם הוא מאחור */
   ambulance: { distanceM: number; behind: boolean } | null;
+}
+
+/** שחזור קצר של אירוע (לעצירת בטיחות): מצב הרכב והסביבה כל רבע שנייה */
+export interface ReplayFrame {
+  t: number;
+  x: number;
+  z: number;
+  yaw: number;
+  /** קמ"ש */
+  kmh: number;
+  actors: { x: number; z: number; kind: 'car' | 'pedestrian' }[];
+}
+
+export interface SafetyReplay {
+  frames: ReplayFrame[];
+  /** מקום האירוע */
+  at: { x: number; z: number };
+  /** מה לחפש בשחזור (מהתסריט) */
+  lookHe?: string;
 }

@@ -59,7 +59,8 @@ export const VEHICLES: Record<VehicleId, VehicleSpec> = {
   },
 };
 
-export const CAR_COLORS: Record<CarColorId, { nameHe: string; hex: number }> = {
+/** rank = מאיזו דרגת נהג (אינדקס ב-RANKS) הצבע נפתח. בלי rank = פתוח מההתחלה */
+export const CAR_COLORS: Record<CarColorId, { nameHe: string; hex: number; rank?: number }> = {
   // גווני צבע רכב אמיתיים (לא רוויים): המראה הסופי נקבע ע"י הלכה וההשתקפויות
   white: { nameHe: 'לבן פנינה', hex: 0xe4e5e3 },
   silver: { nameHe: 'כסף', hex: 0x9a9ea3 },
@@ -67,4 +68,11 @@ export const CAR_COLORS: Record<CarColorId, { nameHe: string; hex: number }> = {
   blue: { nameHe: 'כחול', hex: 0x24365a },
   red: { nameHe: 'אדום', hex: 0x7a1c22 },
   green: { nameHe: 'ירוק', hex: 0x2d4337 },
+  // עיצובים שנפתחים עם הדרגה
+  graphite: { nameHe: 'גרפיט', hex: 0x3b3e42, rank: 1 },
+  sand: { nameHe: 'חול מדברי', hex: 0xb3a385, rank: 2 },
+  teal: { nameHe: 'טורקיז עמוק', hex: 0x1f4a4f, rank: 2 },
+  burgundy: { nameHe: 'בורדו', hex: 0x4a1620, rank: 3 },
+  midnight: { nameHe: 'כחול חצות', hex: 0x151d33, rank: 4 },
+  bronze: { nameHe: 'ברונזה', hex: 0x6e4c2e, rank: 5 },
 };

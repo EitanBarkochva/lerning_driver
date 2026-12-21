@@ -1,6 +1,6 @@
 import { Lock, ShoppingCart, Wallet } from 'lucide-react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { career, VEHICLE_PRICES } from '../../career/Career';
+import { career, RANKS, VEHICLE_PRICES } from '../../career/Career';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CarModel } from '../../game/vehicles/CarModel';
@@ -160,16 +160,24 @@ export function GarageScreen({ settings, setSettings, onExit }: { settings: Game
 
           <Label>צבע</Label>
           <div className="mb-5 flex flex-wrap gap-2">
-            {(Object.keys(CAR_COLORS) as CarColorId[]).map((c) => (
-              <button
-                key={c}
-                title={CAR_COLORS[c].nameHe}
-                onClick={() => setSettings({ color: c })}
-                className={`h-9 w-9 rounded-full border-2 transition ${settings.color === c ? 'scale-110 border-brand' : 'border-white/20'}`}
-                style={{ background: `#${CAR_COLORS[c].hex.toString(16).padStart(6, '0')}` }}
-              />
-            ))}
+            {(Object.keys(CAR_COLORS) as CarColorId[]).map((c) => {
+              const open = career.colorUnlocked(c);
+              const need = RANKS[CAR_COLORS[c].rank ?? 0]?.titleHe;
+              return (
+                <button
+                  key={c}
+                  title={open ? CAR_COLORS[c].nameHe : `${CAR_COLORS[c].nameHe} — נפתח בדרגת "${need}"`}
+                  disabled={!open}
+                  onClick={() => setSettings({ color: c })}
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-full border-2 transition ${settings.color === c ? 'scale-110 border-brand' : 'border-white/20'} ${open ? '' : 'cursor-not-allowed opacity-45'}`}
+                  style={{ background: `#${CAR_COLORS[c].hex.toString(16).padStart(6, '0')}` }}
+                >
+                  {!open && <Lock size={13} className="text-white/85" />}
+                </button>
+              );
+            })}
           </div>
+          <p className="-mt-3 mb-5 text-[11px] text-slate-400">עיצובים נוספים נפתחים כשעולים בדרגת נהג (נקודות ניסיון על נהיגה בטוחה). נבחר: {CAR_COLORS[settings.color].nameHe}</p>
 
           <Label>נתונים</Label>
           <div className="space-y-3">

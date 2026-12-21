@@ -1,6 +1,7 @@
 import { CityPlan, type PlanDir } from '../world/CityPlan';
 import { CityNavigator, DIR_VEC, turnDir, type CanGo, type Dir, type NavRoute, type NavStart, type NavTarget } from './CityNavigator';
 import { addressOf, candidateTargets, inDir } from './RookieScenarios';
+import { scenarioText } from '../../scenarios/ScenarioText';
 
 /**
  * CourierScenarios — שלב 2: "שליח בשכונה סואנת".
@@ -128,8 +129,8 @@ export class CourierScenarios {
             id: '2.1',
             address: a.text,
             target: t,
-            orderHe: `הזמנה לרחוב ${a.text}. השכונה מלאה הולכי רגל — שים לב למעברי החצייה.`,
-            detailHe: 'הולך רגל מתקרב למעבר? האט. כבר על המעבר? עצור לפניו ותן לו לעבור.',
+            orderHe: scenarioText('2.1', 'orderHe', { address: a.text }),
+            detailHe: scenarioText('2.1', 'detailHe'),
             crossing: { i: s.i, j: s.j, approach },
           },
         };
@@ -159,8 +160,8 @@ export class CourierScenarios {
             id: '2.2',
             address: a.text,
             target: t,
-            orderHe: `הזמנה לרחוב ${a.text}. דיווח מהשטח: ברחוב ${street} חונה רכב שבולט לתוך הנתיב.`,
-            detailHe: 'לפני רכב חונה: האט ועצור במרחק. עוקפים רק כשאין תנועה נגדית, עם איתות ובמרחק בטוח. לא בטוח? חכה.',
+            orderHe: scenarioText('2.2', 'orderHe', { address: a.text, street }),
+            detailHe: scenarioText('2.2', 'detailHe'),
             obstacle: { i: s.i, j: s.j, d, along: this.block / 2, street },
           },
         };
@@ -199,8 +200,8 @@ export class CourierScenarios {
             id: '2.3',
             address: a.text,
             target: t,
-            orderHe: `הזמנה לרחוב ${a.text}. סע לפי הניווט.`,
-            detailHe: 'שים לב לתמרורים בדרך — ייתכנו שינויים.',
+            orderHe: scenarioText('2.3', 'orderHe', { address: a.text }),
+            detailHe: scenarioText('2.3', 'detailHe'),
             closure,
           },
         };

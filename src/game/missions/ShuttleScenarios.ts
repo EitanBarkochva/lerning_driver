@@ -1,6 +1,7 @@
 import type { CityPlan, PlanDir } from '../world/CityPlan';
 import { DIR_VEC, type CityNavigator, type Dir, type NavStart, type NavTarget } from './CityNavigator';
 import { inDir } from './RookieScenarios';
+import { scenarioText } from '../../scenarios/ScenarioText';
 
 /**
  * ShuttleScenarios — שלב 3: "נהג הסעות בעיר" (עיר עם תנועה וצמתים פעילים).
@@ -121,8 +122,8 @@ export class ShuttleScenarios {
       target: best.t,
       dropoff,
       passenger,
-      orderHe: `${passenger} מחכה לך ליד תחנת האוטובוס. מצא מקום חוקי ובטוח לעצור לידה ואסוף אותה.`,
-      detailHe: 'אין מלבן: עצור צמוד למדרכה, עם איתות ימינה. לא על אבני שפה אדום-לבן ולא ליד הצומת.',
+      orderHe: scenarioText('3.1', 'orderHe', { name: passenger }),
+      detailHe: scenarioText('3.1', 'detailHe'),
       curb: { along: 95, redFrom: 80, redTo: 106 },
     };
   }
@@ -148,8 +149,8 @@ export class ShuttleScenarios {
             target: t,
             dropoff,
             passenger,
-            orderHe: `איסוף: ${passenger} מחכה לך. בדרך יש צומת עמוס עם פנייה שמאלה — שים לב למכוניות מכל הכיוונים.`,
-            detailHe: 'בפנייה שמאלה, גם בירוק: תן זכות קדימה לתנועה הנגדית. אפשר להיכנס למרכז הצומת ולחכות שיעברו.',
+            orderHe: scenarioText('3.2', 'orderHe', { name: passenger }),
+            detailHe: scenarioText('3.2', 'detailHe'),
             busy: { i: s.i, j: s.j, din: inDir(r, k, start) },
           },
         };
@@ -176,8 +177,8 @@ export class ShuttleScenarios {
       target: best.t,
       dropoff,
       passenger,
-      orderHe: `איסוף: ${passenger} ממהר/ת לפגישה חשובה. זכור: שום פגישה לא שווה עבירה.`,
-      detailHe: 'הנוסע ילחץ עליך למהר. הגע בזמן אם אפשר — אבל רק בלי לעבור על החוק.',
+      orderHe: scenarioText('3.3', 'orderHe', { name: passenger }),
+      detailHe: scenarioText('3.3', 'detailHe'),
       rush: true,
     };
   }

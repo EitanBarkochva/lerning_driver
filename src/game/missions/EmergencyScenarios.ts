@@ -1,5 +1,6 @@
 import type { CityPlan, PlanDir } from '../world/CityPlan';
 import { DIR_VEC, type CityNavigator, type Dir, type NavStart, type NavTarget } from './CityNavigator';
+import { scenarioText } from '../../scenarios/ScenarioText';
 
 /**
  * EmergencyScenarios — שלב הבונוס: "רכב ביטחון ופינוי דרך".
@@ -99,8 +100,8 @@ export class EmergencyScenarios {
       placeHe: call.placeHe,
       icon: call.icon,
       responder: true,
-      orderHe: `מוקד: קריאה דחופה! ${call.placeHe}. הדלק סירנה ואורות — מקש V — וסע לשם. זכור: גם בתפקיד, בטיחות קודמת לכול.`,
-      detailHe: 'עם סירנה ואורות: מותר לחצות אדום אחרי האטה (עד 25 קמ"ש) ובדיקה, ולנסוע עד 30 קמ"ש מעל המותר. בלי סירנה — אין פטור.',
+      orderHe: scenarioText('6.1', 'orderHe', { place: call.placeHe }),
+      detailHe: scenarioText('6.1', 'detailHe'),
     };
   }
 
@@ -139,8 +140,8 @@ export class EmergencyScenarios {
       placeHe: errand.placeHe,
       icon: errand.icon,
       ambulance: true,
-      orderHe: `נסיעה פרטית: סע ברכב שלך אל ${errand.placeHe}. אתה נהג פרטי — הקשב לסביבה.`,
-      detailHe: 'נהג פרטי: כשרכב חירום מתקרב — אותת, זוז ימינה והאט. בלי לעבור באדום ובלי בלימת פתע.',
+      orderHe: scenarioText('6.2', 'orderHe', { place: errand.placeHe }),
+      detailHe: scenarioText('6.2', 'detailHe'),
     };
   }
 }

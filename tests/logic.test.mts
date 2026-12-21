@@ -165,6 +165,44 @@ ok(new RoadPath('highway').edgeWidth > new RoadPath('highway').halfWidth && new 
   ok(LEVELS[0].difficulty === 1 && LEVELS[LEVELS.length - 1].difficulty === 5 && LEVELS.every((l, i) => i === 0 || l.difficulty >= LEVELS[i - 1].difficulty), 'difficulty grows 1..5 with the levels');
 }
 
+// ── תגמול: בטיחות לפני מהירות ──
+{
+  const { Career, LEVELS } = await import('../src/career/Career.ts');
+  const { FINES, DANGEROUS, WARNINGS_BEFORE_FINE } = await import('../src/career/Fines.ts');
+  const { ShiftLedger } = await import('../src/game/missions/ShiftLedger.ts');
+  const { ScoreKeeper } = await import('../src/game/core/ScoreKeeper.ts');
+  const { CAR_COLORS } = await import('../src/game/vehicles/VehicleSpecs.ts');
+  const score = new ScoreKeeper();
+  const session = { kind: 'career' as const, levelId: LEVELS[0].id, levelTitle: 'x', jobKinds: ['delivery' as const], jobsBefore: 0, jobsTarget: 3, moneyBefore: 500, difficulty: 1, maxBlocks: 3 };
+  const ledger = new ShiftLedger(score, session);
+  // טעות קלה: פעמיים אזהרה (בלי קנס), בפעם השלישית קנס
+  const got: number[] = [];
+  for (let i = 0; i < WARNINGS_BEFORE_FINE + 1; i++) {
+    score.tick(10);
+    score.report('noSignal', 'לא איתתת');
+    got.push(...ledger.update().map((f) => f.amount));
+  }
+  ok(got.join() === `0,0,${FINES.noSignal.amount}`, `minor mistake: warning, warning, then fine (${got.join()})`);
+  ok(score.violations[0].fine === FINES.noSignal.amount && score.violations[1].fine === 0, 'HUD sees warning vs fine');
+  // עבירה חמורה: קנס מיד
+  score.tick(10);
+  score.report('redLight', 'אדום');
+  const serious = ledger.update();
+  ok(serious[0].amount === FINES.redLight.amount && !serious[0].warning, 'serious violation is fined immediately');
+  // משימה שנכשלה לא נספרת ולא משלמת
+  ledger.addJob({ titleHe: 'x', pay: 0, tip: 0, stars: 1, failed: true, xp: 0 });
+  ledger.addJob({ titleHe: 'y', pay: 90, tip: 0, stars: 2, xp: 15 });
+  ok(ledger.countedJobs === 1 && ledger.income === 90, 'failed mission: no pay, not counted');
+  ok(DANGEROUS.includes('collision') && DANGEROUS.includes('pedestrian') && !DANGEROUS.includes('noSignal'), 'dangerous events trigger a safety stop; minor ones do not');
+  // עיצובים נפתחים לפי דרגה
+  const c = new Career();
+  c.reset();
+  ok(c.colorUnlocked('white') && !c.colorUnlocked('bronze'), 'premium colors locked for a rookie');
+  c.state.xp = 10000;
+  ok(Object.keys(CAR_COLORS).every((k) => c.colorUnlocked(k as keyof typeof CAR_COLORS)), 'top rank unlocks every color');
+  c.reset();
+}
+
 // ───────── מרכז הבחינות ─────────
 {
   const { MockExam } = await import('../src/theory/MockExam.ts');
@@ -894,4 +932,127 @@ ok(new RoadPath('highway').edgeWidth > new RoadPath('highway').halfWidth && new 
   ok(!!ev.disclaimerHe?.includes('סימולציה לימודית'), 'report has the "learning simulation" disclaimer');
   const ev2 = ex.evaluate([], { passed: false, reasonHe: 'x' }, sc2);
   ok(ev2.improveHe.some((t: string) => t.includes('יציאה מחנייה')), 'failed stage → a recommendation to practise it');
+}
+
+// ── מנוע התסריטים: נתונים, מנוע חוקים דטרמיניסטי, אימות, ויועץ AI מוגבל ──
+{
+  const { SCENARIOS } = await import('../src/scenarios/ScenarioCatalog.ts');
+  const { RuleEngine } = await import('../src/scenarios/RuleEngine.ts');
+  const { ScenarioValidator } = await import('../src/scenarios/ScenarioValidator.ts');
+  const { ScenarioRegistry } = await import('../src/scenarios/ScenarioRegistry.ts');
+  const { ScenarioAdvisor } = await import('../src/scenarios/ScenarioAdvisor.ts');
+  const { scenarioText } = await import('../src/scenarios/ScenarioText.ts');
+  const { DANGEROUS, FINES } = await import('../src/career/Fines.ts');
+  ScenarioRegistry.resetDrafts();
+
+  // כל התסריטים במאגר: כל 15 השדות קיימים, עוברים את הבודק ומאומתים
+  const fields = ['id', 'nameHe', 'descriptionHe', 'profession', 'stage', 'topic', 'difficulty', 'location', 'activation', 'actors', 'events', 'decisions', 'success', 'violations', 'rewards', 'feedback', 'theory'];
+  ok(SCENARIOS.every((s: any) => fields.every((f) => s[f] !== undefined)), `all ${SCENARIOS.length} scenarios have every required field`);
+  const bad = SCENARIOS.map((s: any) => [s.id, ScenarioValidator.validate(s, SCENARIOS).issues.filter((i: any) => i.level === 'error')] as const).filter(([, e]) => e.length);
+  ok(bad.length === 0, `catalog validates cleanly${bad.length ? ': ' + JSON.stringify(bad) : ''}`);
+  ok(ScenarioRegistry.active().length === SCENARIOS.length, 'every catalog scenario is active');
+  ok(new Set(SCENARIOS.map((s: any) => s.order)).size === SCENARIOS.length, 'scenario order numbers are unique');
+
+  // PED_001 — הדוגמה מהאפיון
+  const ped = ScenarioRegistry.byId('PED_001')!;
+  ok(ped.stage === 2 && ped.topic === 'pedestrians' && ped.events[0].kind === 'pedestrianCrossing', 'PED_001: stage 2, pedestrians, crossing event');
+  ok(ped.theory.questionIds.every((q: string) => QuestionBank.byId(q)), 'PED_001 links to real theory questions');
+  const vClean = RuleEngine.judge(ped, []);
+  ok(vClean.outcome === 'success' && vClean.stars === 3 && vClean.decisions.every((d: any) => d.met), 'PED_001 clean drive → success ⭐⭐⭐');
+  const vHit = RuleEngine.judge(ped, ['pedestrian']);
+  ok(vHit.outcome === 'fail' && vHit.stars === 1 && vHit.decisions.find((d: any) => d.id === 'yield')!.met === false, 'PED_001 not yielding → fail, "yield" decision not met');
+  ok(RuleEngine.responseFor(ped, 'pedestrian') === 'safetyStop', 'PED_001 pedestrian violation → safety stop + replay');
+  const vFast = RuleEngine.judge(ped, ['speeding']);
+  ok(vFast.outcome === 'practice' && vFast.stars === 2, 'PED_001 too fast but yielded → practice (repeat)');
+
+  // דטרמיניסטי: אותו קלט → אותה תוצאה
+  const a = JSON.stringify(RuleEngine.judge(ped, ['speeding', 'noSignal'])), b = JSON.stringify(RuleEngine.judge(ped, ['noSignal', 'speeding']));
+  ok(a === b, 'rule engine is deterministic (order-independent)');
+
+  // תסריט יכול רק להחמיר — לא להקל על עבירה חמורה / מסוכנת
+  const soft = { ...ped, id: 'PED_900', violations: [{ kind: 'pedestrian', response: 'feedback', explainHe: 'x' }] };
+  ok(RuleEngine.responseFor(soft as any, 'pedestrian') === 'safetyStop', 'engine ignores a scenario that tries to soften a dangerous violation');
+  ok(!ScenarioValidator.validate(soft as any, SCENARIOS).ok, 'validator rejects a scenario that softens a violation');
+  ok(DANGEROUS.every((k: any) => RuleEngine.baseResponse(k) === 'safetyStop') && (Object.keys(FINES) as any[]).filter((k) => FINES[k].serious).every((k) => RuleEngine.baseResponse(k) !== 'feedback'), 'base responses follow the fines table');
+
+  // החלטה שתלויה באירוע שלא קרה (אמבולנס) → לא נשפטת, התסריט לא הושלם
+  const ems2 = ScenarioRegistry.byId('EMS_002')!;
+  const noAmb = RuleEngine.judge(ems2, []);
+  ok(noAmb.incomplete && noAmb.stars === 3, 'EMS_002 without ambulance → incomplete, not penalised');
+  ok(!RuleEngine.judge(ems2, [], new Set(['ambulance'])).incomplete, 'EMS_002 with ambulance → judged');
+
+  // בודק: חוסם שדות חסרים, עבירות לא מוכרות, שאלות שלא קיימות, ותסריט לא מאומת
+  const broken = { ...ped, id: 'PED_901', decisions: [], theory: { topics: ['pedestrians'], questionIds: ['nope_1'] }, violations: [...ped.violations, { kind: 'flying', response: 'fine', explainHe: 'x' }] };
+  const rep = ScenarioValidator.validate(broken as any, SCENARIOS);
+  ok(!rep.ok && ['decisions', 'theory', 'violations'].every((f) => rep.issues.some((i: any) => i.field === f)), 'validator catches missing decisions, unknown question & unknown violation');
+  const unverified = { ...ped, id: 'PED_902', verification: { ...ped.verification, status: 'pending' } };
+  const r2 = ScenarioValidator.validate(unverified as any, SCENARIOS);
+  ok(r2.wellFormed && !r2.ok, 'well-formed but unverified scenario is not activated');
+
+  // יועץ ה-AI: מציע וריאציה = טיוטה, עם אותם חוקים בדיוק; לא מופעלת עד אישור של אדם
+  const advisor = new ScenarioAdvisor();
+  const draft = advisor.proposeVariant('PED_001', { difficulty: 3, actorScale: 1.5 })!;
+  ok(draft.id === 'PED_002' && draft.origin === 'ai' && draft.basedOn === 'PED_001' && draft.verification.status === 'draft', 'AI proposes PED_002 as a draft based on PED_001');
+  ok(ScenarioAdvisor.rulesLocked(draft, ped), 'AI variant keeps the exact rules of the verified base');
+  ScenarioRegistry.submitDraft(draft);
+  ok(!ScenarioRegistry.isActive('PED_002'), 'AI draft is NOT active before human verification');
+  const sneaky = { ...draft, id: 'PED_003', verification: { ...draft.verification, status: 'verified' as const, reviewedBy: 'AI' } };
+  ScenarioRegistry.submitDraft(sneaky);
+  ok(ScenarioRegistry.byId('PED_003')!.verification.status === 'draft', 'a draft cannot mark itself verified');
+  const tampered = { ...draft, id: 'PED_004', violations: draft.violations.map((v: any) => (v.kind === 'speeding' ? { ...v, response: 'fine' } : v)) };
+  ok(ScenarioValidator.validate(tampered as any, [...SCENARIOS, tampered as any]).issues.some((i: any) => i.field === 'rules'), 'validator blocks an AI draft that changed the rules');
+  ok(!ScenarioRegistry.approve('PED_002', '').ok, 'approval needs a reviewer name');
+  ok(ScenarioRegistry.approve('PED_002', 'מורה נהיגה').ok && ScenarioRegistry.isActive('PED_002'), 'human approval activates the AI variant');
+  ok(ScenarioRegistry.byOrder('2.1')!.id === 'PED_001', 'game order 2.1 still maps to the authored PED_001');
+
+  // יועץ: נושאים חלשים, תרגול חוזר, התאמת קושי
+  const hist = [
+    { id: 'PED_001', at: 1, outcome: 'fail', kinds: ['pedestrian'] },
+    { id: 'PED_001', at: 2, outcome: 'practice', kinds: ['speeding'] },
+    { id: 'SIGN_001', at: 3, outcome: 'success', kinds: [] },
+    { id: 'OBST_001', at: 4, outcome: 'success', kinds: [] },
+  ] as any[];
+  const weak = advisor.weakTopics(hist);
+  ok(weak[0]?.topic === 'pedestrians' && !weak.some((w: any) => w.topic === 'signs'), `weak topics → pedestrians first (${weak.map((w: any) => w.topic).join(',')})`);
+  const pick = advisor.pickPractice(hist, 2);
+  ok(pick[0]?.def.topic === 'pedestrians' && pick.every((p: any) => ScenarioRegistry.isActive(p.def.id)), 'practice picks the weak topic, verified scenarios only');
+  const up = advisor.adaptDifficulty(Array(5).fill({ id: 'PED_001', at: 0, outcome: 'success', kinds: [] }), 2);
+  const down = advisor.adaptDifficulty([...hist, { id: 'PED_001', at: 5, outcome: 'fail', kinds: ['collision'] }], 2);
+  ok(up.difficulty === 3 && down.difficulty === 1, 'difficulty rises after clean streak, drops after failures');
+
+  // משוב אישי נגזר מפסק הדין — לא משנה אותו
+  const fb = advisor.personalFeedback(ped, vHit, hist);
+  ok(vHit.outcome === 'fail' && !!fb.tipHe && !!fb.theory && QuestionBank.byId(fb.theory.id) !== undefined, 'personal feedback: tip + related theory question');
+  ok(advisor.dialogue('passenger', 'hello', 1).name.length > 0, 'AI writes character dialogue');
+
+  // הדיאלוג במשחק מגיע מהמאגר
+  ok(scenarioText('2.1', 'orderHe', { address: 'הרצל 12' }).includes('הרצל 12'), 'in-game order text comes from the catalog template');
+  ScenarioRegistry.resetDrafts();
+}
+
+// ── עקרונות המערכת ──
+{
+  const { Career, LEVELS, ALL_LEVELS, AREAS } = await import('../src/career/Career.ts');
+  const { FINES } = await import('../src/career/Fines.ts');
+  const { RULE_SOURCES } = await import('../src/career/RuleSources.ts');
+  const { RESPONDER_RULES } = await import('../src/career/EmergencyRules.ts');
+  const { SCENARIOS } = await import('../src/scenarios/ScenarioCatalog.ts');
+
+  // 2. כל חוק במשחק מבוסס על מקור; ספים של המשחק מסומנים "במשחק" ולא מוצגים כחוק
+  ok((Object.keys(FINES) as any[]).every((k) => RULE_SOURCES[k]?.refHe.length > 5), 'every violation has a rule source');
+  ok(RESPONDER_RULES.may.filter((r: any) => /\d+ קמ"ש/.test(r.textHe)).every((r: any) => r.textHe.includes('במשחק')), 'game speed thresholds are labelled "במשחק", not as law');
+
+  // 4. ללמוד מטעויות בלי עונש מתסכל: קנסות לא מכניסים לחוב
+  const c = new Career();
+  c.reset?.();
+  c.applyShift({ session: { kind: 'free' }, jobs: [], fines: [], fuelCost: 0, net: -99999, countedJobs: 0, distanceKm: 1 } as any);
+  ok(c.state.money === 0, `fines never push money below zero (money=${c.state.money})`);
+
+  // 6. הטסט נפתח רק אחרי התקדמות מתאימה
+  ok(c.testBlockers().some((b: string) => b.includes('שלבי הליבה')), 'virtual test locked until the core levels are done');
+
+  // 8. מודולרי: מקצועות, אזורים ותסריטים מחוברים דרך נתונים בלבד
+  ok(LEVELS.every((l: any) => AREAS.some((a: any) => a.id === l.area)), 'every profession points to an existing area');
+  ok(SCENARIOS.every((s: any) => ALL_LEVELS.some((l: any) => l.id === s.profession)), 'every scenario points to an existing profession');
+  ok(AREAS.every((a: any) => a.unlockLevel >= 0 && a.unlockLevel < LEVELS.length), 'every area unlocks at a valid level');
 }

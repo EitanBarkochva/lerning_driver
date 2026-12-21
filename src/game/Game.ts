@@ -146,6 +146,13 @@ export class Game {
     this.setPaused(false);
   }
 
+  /** אחרי עצירת בטיחות: הרכב חוזר לנקודה בטוחה (עומד) והנסיעה ממשיכה */
+  safeRewind(): void {
+    this.mode.rewindToSafety?.();
+    this.rig.snap();
+    this.setPaused(false);
+  }
+
   cycleCamera(): void {
     this.events.emit('cameraChanged', this.rig.cycle());
   }
